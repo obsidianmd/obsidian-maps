@@ -14,5 +14,6 @@ declare module 'obsidian' {
 		setTooltip(tooltip: string): this;
 		setActive(active: boolean): this;
 		setDisabled(disabled: boolean): this;
+		remove(): void;
 	}
 }
