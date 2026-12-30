@@ -197,12 +197,12 @@ export class MapView extends BasesView {
 		this.popupManager.setMap(this.map);
 		this.markerManager.setMap(this.map);
 
-		this.map.addControl(new CustomZoomControl(), 'top-right');
+		this.map.addControl(new CustomZoomControl(this), 'top-right');
 
 		// Desktop Electron grants the geolocation permission but has no location
 		// provider behind it, so requests hang until they time out
 		if (Platform.isMobileApp) {
-			this.map.addControl(new CustomGeolocateControl(), 'top-right');
+			this.map.addControl(new CustomGeolocateControl(this), 'top-right');
 		}
 
 		// Add background switcher if multiple tile sets are available
@@ -211,6 +211,7 @@ export class MapView extends BasesView {
 			if (currentId) {
 				this.map.addControl(
 					new BackgroundSwitcherControl(
+						this,
 						this.plugin.settings.tileSets,
 						currentId,
 						(tileSetId) => void this.switchToTileSet(tileSetId)
