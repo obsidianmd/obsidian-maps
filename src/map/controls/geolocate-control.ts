@@ -1,14 +1,18 @@
-import { setIcon, Notice } from 'obsidian';
+import { Component, FloatingButton, FloatingButtonGroup, IconName, Notice, setIcon } from 'obsidian';
 import { FlyToOptions, IControl, Map, MapLibreEvent, Marker } from 'maplibre-gl';
 import { GEOLOCATION_OPTIONS, geolocationErrorMessage } from '../utils';
+import { hasFloatingButtons } from './floating';
 
 const TRACKING_ZOOM = 15;
 
 type MoveStartEvent = MapLibreEvent<MouseEvent | TouchEvent | WheelEvent | undefined>;
 
 export class CustomGeolocateControl implements IControl {
-	private containerEl: HTMLElement;
-	private locateButton: HTMLElement | null = null;
+	private owner: Component;
+	private containerEl: HTMLElement | null = null;
+	private group: FloatingButtonGroup | null = null;
+	private locateButton: FloatingButton | null = null;
+	private locateButtonEl: HTMLElement | null = null;
 	private map: Map | null = null;
 	private userMarker: Marker | null = null;
 	private watchId: number | null = null;
@@ -20,35 +24,65 @@ export class CustomGeolocateControl implements IControl {
 	private lastPosition: [number, number] | null = null;
 	private lastErrorCode: number | null = null;
 
-	constructor() {
-		this.containerEl = createDiv('maplibregl-ctrl maplibregl-ctrl-group canvas-control-group mod-raised');
+	constructor(owner: Component) {
+		this.owner = owner;
 	}
 
 	onAdd(map: Map): HTMLElement {
 		this.map = map;
 
-		// Create the locate button
-		this.locateButton = this.containerEl.createDiv({
-			cls: 'maplibregl-ctrl-geolocate canvas-control-item',
-			attr: { 'aria-label': 'Locate user' }
-		});
-		setIcon(this.locateButton, 'locate-fixed');
+		if (hasFloatingButtons) {
+			this.containerEl = createDiv('maplibregl-ctrl');
+			this.group = new FloatingButtonGroup(this.containerEl);
+			this.locateButton = this.group.addButton('locate-fixed', 'Locate user', () => this.onLocateClick());
+			this.locateButton.buttonEl.addClass('maplibregl-ctrl-geolocate');
+			this.owner.addChild(this.group);
+		} else {
+			this.containerEl = createDiv('maplibregl-ctrl maplibregl-ctrl-group canvas-control-group mod-raised');
 
-		this.locateButton.addEventListener('click', () => {
-			if (!this.isTracking) {
-				this.startTracking();
-			} else if (!this.isLocked) {
-				// Tracking but panned away, so recenter rather than stopping
-				this.lock();
-				this.recenter();
-			} else {
-				this.stopTracking();
-			}
-		});
+			// Create the locate button
+			this.locateButtonEl = this.containerEl.createDiv({
+				cls: 'maplibregl-ctrl-geolocate canvas-control-item',
+				attr: { 'aria-label': 'Locate user' }
+			});
+			setIcon(this.locateButtonEl, 'locate-fixed');
+
+			this.locateButtonEl.addEventListener('click', () => {
+				this.onLocateClick();
+			});
+		}
 
 		map.on('movestart', this.onMoveStart);
 
 		return this.containerEl;
+	}
+
+	private onLocateClick(): void {
+		if (!this.isTracking) {
+			this.startTracking();
+		} else if (!this.isLocked) {
+			// Tracking but panned away, so recenter rather than stopping
+			this.lock();
+			this.recenter();
+		} else {
+			this.stopTracking();
+		}
+	}
+
+	private setButtonActive(active: boolean): void {
+		if (this.locateButton) {
+			this.locateButton.setActive(active);
+		} else if (this.locateButtonEl) {
+			this.locateButtonEl.toggleClass('is-active', active);
+		}
+	}
+
+	private setButtonIcon(icon: IconName): void {
+		if (this.locateButton) {
+			this.locateButton.setIcon(icon);
+		} else if (this.locateButtonEl) {
+			setIcon(this.locateButtonEl, icon);
+		}
 	}
 
 	private startTracking(): void {
@@ -57,11 +91,11 @@ export class CustomGeolocateControl implements IControl {
 			return;
 		}
 
-		if (!this.map || !this.locateButton) return;
+		if (!this.map || (!this.locateButton && !this.locateButtonEl)) return;
 
 		this.isTracking = true;
 		this.lastErrorCode = null;
-		this.locateButton.addClass('is-active');
+		this.setButtonActive(true);
 		this.lock();
 
 		// watchPosition reports the current position immediately, so there is no
@@ -88,10 +122,8 @@ export class CustomGeolocateControl implements IControl {
 		this.lastPosition = null;
 		this.lastErrorCode = null;
 
-		if (this.locateButton) {
-			this.locateButton.removeClass('is-active');
-			setIcon(this.locateButton, 'locate-fixed');
-		}
+		this.setButtonActive(false);
+		this.setButtonIcon('locate-fixed');
 
 		if (this.userMarker) {
 			this.userMarker.remove();
@@ -103,9 +135,7 @@ export class CustomGeolocateControl implements IControl {
 		this.isLocked = true;
 		this.zoomOnNextRecenter = true;
 
-		if (this.locateButton) {
-			setIcon(this.locateButton, 'locate-fixed');
-		}
+		this.setButtonIcon('locate-fixed');
 	}
 
 	private onMoveStart = (event: MoveStartEvent): void => {
@@ -116,9 +146,7 @@ export class CustomGeolocateControl implements IControl {
 
 		this.isLocked = false;
 
-		if (this.locateButton) {
-			setIcon(this.locateButton, 'locate');
-		}
+		this.setButtonIcon('locate');
 	};
 
 	private updatePosition(lat: number, lng: number): void {
@@ -190,9 +218,16 @@ export class CustomGeolocateControl implements IControl {
 			this.map.off('movestart', this.onMoveStart);
 		}
 
-		this.containerEl.detach();
+		if (this.group) {
+			this.owner.removeChild(this.group);
+			this.group = null;
+		}
+
+		this.containerEl?.detach();
+		this.containerEl = null;
 
 		this.map = null;
 		this.locateButton = null;
+		this.locateButtonEl = null;
 	}
 }

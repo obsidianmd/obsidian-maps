@@ -1,14 +1,28 @@
-import { setIcon } from 'obsidian';
+import { Component, FloatingButtonGroup, setIcon } from 'obsidian';
 import { IControl, Map } from 'maplibre-gl';
+import { hasFloatingButtons } from './floating';
 
 export class CustomZoomControl implements IControl {
-	private containerEl: HTMLElement;
+	private owner: Component;
+	private containerEl: HTMLElement | null = null;
+	private group: FloatingButtonGroup | null = null;
 
-	constructor() {
-		this.containerEl = createDiv('maplibregl-ctrl maplibregl-ctrl-group canvas-control-group mod-raised');
+	constructor(owner: Component) {
+		this.owner = owner;
 	}
 
 	onAdd(map: Map): HTMLElement {
+		if (hasFloatingButtons) {
+			this.containerEl = createDiv('maplibregl-ctrl');
+			this.group = new FloatingButtonGroup(this.containerEl);
+			this.group.addButton('plus', 'Zoom in', () => map.zoomIn());
+			this.group.addButton('minus', 'Zoom out', () => map.zoomOut());
+			this.owner.addChild(this.group);
+			return this.containerEl;
+		}
+
+		this.containerEl = createDiv('maplibregl-ctrl maplibregl-ctrl-group canvas-control-group mod-raised');
+
 		const zoomInButton = this.containerEl.createDiv({
 			cls: 'maplibregl-ctrl-zoom-in canvas-control-item',
 			attr: { 'aria-label': 'Zoom in' }
@@ -33,7 +47,12 @@ export class CustomZoomControl implements IControl {
 	}
 
 	onRemove(): void {
-		this.containerEl.detach();
+		if (this.group) {
+			this.owner.removeChild(this.group);
+			this.group = null;
+		}
+		this.containerEl?.detach();
+		this.containerEl = null;
 	}
 }
 
