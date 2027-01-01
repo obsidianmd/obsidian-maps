@@ -9,6 +9,11 @@ export function coordinateFromValue(value: Value | null): [number, number] | nul
 
 	// Handle list values (e.g., ["34.1395597", "-118.3870991"] or [34.1395597, -118.3870991])
 	if (value instanceof ListValue) {
+		// Pasting a coordinate pair into a list property can create a single text item.
+		if (value.length() === 1) {
+			const item = value.get(0);
+			return item instanceof StringValue ? coordinateFromValue(item) : null;
+		}
 		if (value.length() >= 2) {
 			lat = parseCoordinate(value.get(0));
 			lng = parseCoordinate(value.get(1));
